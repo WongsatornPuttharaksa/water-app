@@ -27,7 +27,7 @@
     name: "", weight: 60, autoGoal: true, goal: 2000,
     notify: false, interval: 60, wake: "07:00", sleep: "22:00",
     sound: true, vibrate: true, theme: "auto", cups: [150, 250, 350, 500],
-    measureCap: 600, measureShape: "straight",
+    measureCap: 600, measureShape: "straight", aiModel: "gemini-flash-lite-latest",
   };
   const CAP_PRESETS = [250, 350, 500, 600, 750, 1000, 1500];
 
@@ -213,6 +213,25 @@
     return S().name ? `${g}, ${S().name} 👋` : `${g} 👋`;
   }
 
+  // Compares what you've drunk with an even pace from wake-up to bedtime.
+  function renderPace(total, goal) {
+    const el = $("#pace");
+    const now = new Date();
+    const { start, end } = activeWindow(now);
+    if (total >= goal || now < start || now > end) { el.hidden = true; return; }
+    const expected = round5(goal * ((now - start) / (end - start)));
+    const behind = expected - total;
+    el.hidden = false;
+    if (behind <= 100) {
+      el.className = "pace ok";
+      el.textContent = `📈 ดื่มได้ตามแผน (ตอนนี้ควรได้ประมาณ ${fmt(expected)} ml)`;
+    } else {
+      el.className = "pace behind";
+      el.textContent = `⏳ ช้ากว่าแผน ${fmt(behind)} ml ตอนนี้ควรดื่มได้ประมาณ ${fmt(expected)} ml แล้ว`;
+    }
+  }
+  const round5 = (n) => Math.round(n / 5) * 5;
+
   function renderToday() {
     const k = dayKey();
     const goal = goalToday();
@@ -228,6 +247,7 @@
     const [emoji, msg] = moodFor(p);
     $("#mood").textContent = emoji;
     $("#moodMsg").textContent = p >= 1 && total > goal * 1.6 ? "ดื่มเยอะมากแล้ว พักบ้างก็ได้นะ 😉" : msg;
+    renderPace(total, goal);
     $("#waterGroup").style.transform = `translateY(${188 - Math.min(p, 1) * 196}px)`;
     $("#orb").classList.toggle("high", p > 0.55);
 
@@ -442,6 +462,7 @@
     else if (Notification.permission === "denied") status = "ถูกบล็อกอยู่ เปิดได้ในการตั้งค่าเบราว์เซอร์";
     else if (Notification.permission === "granted") status = "อนุญาตแล้ว";
     $("#notifyStatus").textContent = status;
+    renderAiSettings();
   }
 
   function applyTheme() {
@@ -554,13 +575,18 @@
   $("#resetData").addEventListener("click", () => {
     if (!confirm("ลบข้อมูลทั้งหมด รวมถึงประวัติและเหรียญรางวัล?")) return;
     db = fresh(); db.onboarded = true; save();
+    localStorage.removeItem("jibnam:aikey");
     applyTheme(); renderSettings(); renderAll();
     toast("ลบข้อมูลแล้ว");
   });
 
-  // ---------- measure water from a photo ----------
-  // Line positions are % of the image height. Volume = capacity × filled fraction.
-  const M = { top: 15, water: 50, bottom: 88, manual: null, url: null, drag: null };
+  // ---------- measure water from a photo (AI or manual lines) ----------
+  // Line positions are % of the image height (0 = top of photo).
+  // mode "before": amount in container. mode "after": photo of what is left, logs before − after.
+  const M = {
+    top: 15, water: 50, bottom: 88, cap: 600, shape: "straight", type: "water",
+    ai: null, manual: null, mode: "before", beforeMl: 0, url: null, drag: null, req: 0, busy: false,
+  };
   const MIN_GAP = 3;
 
   // Fraction of full volume at relative height h (0 = bottom, 1 = full line).
@@ -571,38 +597,113 @@
     const r0 = 1, r1 = 1.35, r = r0 + (r1 - r0) * h;
     return (h * (r0 * r0 + r0 * r + r * r)) / (r0 * r0 + r0 * r1 + r1 * r1);
   }
-  const measuredFraction = () => fillFraction((M.bottom - M.water) / (M.bottom - M.top), S().measureShape);
-  const measuredMl = () => (M.manual ?? Math.round((S().measureCap * measuredFraction()) / 5) * 5);
+  const lineFraction = () => fillFraction((M.bottom - M.water) / (M.bottom - M.top), M.shape);
+  const containerMl = () => (M.ai != null ? M.ai : round5(M.cap * lineFraction()));
+  const outputMl = () => (M.manual != null ? M.manual
+    : M.mode === "after" ? Math.max(0, M.beforeMl - containerMl()) : containerMl());
 
   function renderMeasure() {
     $$("#mStage .m-line").forEach((el) => { el.style.top = `${M[el.dataset.line]}%`; });
     $("#mFill").style.top = `${M.water}%`;
     $("#mFill").style.height = `${M.bottom - M.water}%`;
     $("#mCaps").innerHTML = CAP_PRESETS.map((c) =>
-      `<button data-cap="${c}" class="${c === S().measureCap ? "active" : ""}">${fmt(c)}</button>`).join("");
-    $("#mCap").value = CAP_PRESETS.includes(S().measureCap) ? "" : S().measureCap;
-    $$("#mShape button").forEach((b) => b.classList.toggle("active", b.dataset.shape === S().measureShape));
-    const ml = measuredMl();
-    $("#mMl").textContent = fmt(ml);
-    $("#mPct").textContent = M.manual != null ? "ปรับเองแล้ว" : `${Math.round(measuredFraction() * 100)}% ของภาชนะ`;
-    $("#mSave").disabled = ml < 10;
+      `<button data-cap="${c}" class="${c === M.cap ? "active" : ""}">${fmt(c)}</button>`).join("");
+    $("#mCap").value = CAP_PRESETS.includes(M.cap) ? "" : M.cap;
+    $$("#mShape button").forEach((b) => b.classList.toggle("active", b.dataset.shape === M.shape));
+    $("#mDrinks").innerHTML = DRINKS.map((d) =>
+      `<button data-type="${d.id}" class="${d.id === M.type ? "active" : ""}">${d.icon} ${d.name}</button>`).join("");
+
+    const after = M.mode === "after";
+    $("#beforeBox").hidden = !after;
+    if (after) $("#beforeBox").innerHTML = `ก่อนดื่ม <b>${fmt(M.beforeMl)} ml</b> → เหลือ <b>${M.busy ? "…" : fmt(containerMl()) + " ml"}</b>`;
+    $("#mLabel").textContent = after ? "ดื่มไป" : "ปริมาณในภาชนะ";
+    $("#mAfterBtn").hidden = after;
+
+    const ml = outputMl();
+    $("#mMl").textContent = M.busy ? "…" : fmt(ml);
+    $("#mPct").textContent = M.busy ? "AI กำลังวิเคราะห์"
+      : M.manual != null ? "ปรับเองแล้ว"
+      : M.ai != null ? "ประเมินโดย AI"
+      : `${Math.round(lineFraction() * 100)}% ของภาชนะ`;
+    $("#mSave").disabled = M.busy || ml < 10;
   }
 
-  function openMeasure(file) {
+  function setAiBox(html, kind = "") {
+    const box = $("#aiBox");
+    box.hidden = !html;
+    box.className = `ai-box ${kind}`;
+    box.innerHTML = html || "";
+  }
+
+  function openMeasure(file, mode = "before") {
     if (!file || !file.type.startsWith("image/")) { toast("กรุณาเลือกไฟล์รูปภาพ"); return; }
     if (M.url) URL.revokeObjectURL(M.url);
     M.url = URL.createObjectURL(file);
-    Object.assign(M, { top: 15, water: 50, bottom: 88, manual: null });
+    const keepContainer = mode === "after";
+    Object.assign(M, { top: 15, water: 50, bottom: 88, ai: null, manual: null, mode, drag: null });
+    if (!keepContainer) Object.assign(M, { cap: S().measureCap, shape: S().measureShape, type: currentDrink, beforeMl: 0 });
     $("#mImg").src = M.url;
     $("#measure").hidden = false;
+    $(".measure-box").scrollTop = 0;
     document.body.style.overflow = "hidden";
+
+    if (aiKey()) runAi(file);
+    else {
+      M.busy = false;
+      setAiBox(`🤖 อยากให้ AI วัดให้อัตโนมัติ? ใส่ Gemini API key ได้ที่ <button class="link" id="aiGoSettings">ตั้งค่า</button>`, "tip");
+      $("#mHelp").hidden = false;
+    }
     renderMeasure();
   }
   function closeMeasure() {
+    M.req++; // ignore any AI answer still in flight
+    M.busy = false;
     $("#measure").hidden = true;
     document.body.style.overflow = "";
     $("#mImg").removeAttribute("src");
     if (M.url) { URL.revokeObjectURL(M.url); M.url = null; }
+  }
+
+  async function runAi(file) {
+    const req = ++M.req;
+    M.busy = true;
+    $("#mHelp").hidden = true;
+    setAiBox(`<span class="spinner"></span> AI กำลังดูรูป…`, "loading");
+    renderMeasure();
+    try {
+      const r = await analyzeWithAi(file, M.mode === "after" ? { cap: M.cap } : null);
+      if (req !== M.req) return;
+      M.busy = false;
+      if (!r.is_container) {
+        setAiBox(`🤔 AI ไม่เห็นแก้วหรือขวดในรูปนี้ ${r.note ? `<small>${escapeHtml(r.note)}</small>` : ""}ลองถ่ายใหม่ หรือลากเส้นเองด้านล่าง`, "warn");
+        $("#mHelp").hidden = false;
+        renderMeasure();
+        return;
+      }
+      const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Number(v) || 0));
+      const top = clamp(r.top_y, 0, 97), bottom = clamp(r.bottom_y, top + MIN_GAP, 100);
+      Object.assign(M, { top, bottom, water: clamp(r.water_y, top, bottom) });
+      if (M.mode !== "after" && r.capacity_ml >= 50 && r.capacity_ml <= 5000) M.cap = round5(r.capacity_ml);
+      if (r.shape === "flared" || r.shape === "straight") M.shape = r.shape;
+      if (M.mode !== "after" && DRINKS.some((d) => d.id === r.drink_type)) M.type = r.drink_type;
+      M.ai = round5(clamp(r.water_ml, 0, 5000));
+      const conf = { high: "มั่นใจสูง", medium: "มั่นใจปานกลาง", low: "ไม่ค่อยมั่นใจ" }[r.confidence] || "";
+      const drink = DRINKS.find((d) => d.id === r.drink_type);
+      setAiBox(
+        `🤖 <b>${escapeHtml(r.container || "ภาชนะ")}</b>${drink ? ` · ${drink.icon} ${drink.name}` : ""}` +
+        `<span class="conf ${r.confidence}">${conf}</span>` +
+        (r.note ? `<small>${escapeHtml(r.note)}</small>` : "") +
+        `<small class="muted">ไม่ตรง? ลากเส้นหรือกด −/+ ปรับได้</small>`,
+        r.confidence === "low" ? "warn" : "ok");
+      $("#mHelp").hidden = true;
+      buzz(20);
+    } catch (err) {
+      if (req !== M.req) return;
+      M.busy = false;
+      setAiBox(`⚠️ ${escapeHtml(err.message)}<small>ลากเส้นเองด้านล่างแทนได้</small>`, "warn");
+      $("#mHelp").hidden = false;
+    }
+    renderMeasure();
   }
 
   const stageY = (e) => {
@@ -613,10 +714,11 @@
     if (line === "top") M.top = Math.min(y, M.bottom - MIN_GAP);
     if (line === "bottom") M.bottom = Math.max(y, M.top + MIN_GAP);
     M.water = Math.min(Math.max(line === "water" ? y : M.water, M.top), M.bottom);
-    M.manual = null;
+    M.ai = null; M.manual = null; // the user is correcting: switch to line-based calculation
     renderMeasure();
   }
   $("#mStage").addEventListener("pointerdown", (e) => {
+    if (M.busy) return;
     const y = stageY(e);
     // grab the closest line to where the finger touched
     M.drag = ["top", "water", "bottom"].reduce((a, b) => (Math.abs(M[b] - y) < Math.abs(M[a] - y) ? b : a));
@@ -631,35 +733,201 @@
   $("#mStage").addEventListener("pointercancel", endDrag);
 
   ["#photoCam", "#photoPick"].forEach((sel) => $(sel).addEventListener("change", (e) => {
-    openMeasure(e.target.files[0]);
+    openMeasure(e.target.files[0], "before");
     e.target.value = "";
   }));
+  $("#photoAfter").addEventListener("change", (e) => {
+    const f = e.target.files[0];
+    e.target.value = "";
+    if (!f) return;
+    M.beforeMl = outputMl(); // what was in the container before drinking
+    openMeasure(f, "after");
+  });
   $("#mClose").addEventListener("click", closeMeasure);
-  $("#measure").addEventListener("click", (e) => { if (e.target.id === "measure") closeMeasure(); });
+  $("#measure").addEventListener("click", (e) => {
+    if (e.target.id === "measure") closeMeasure();
+    if (e.target.id === "aiGoSettings") { closeMeasure(); showPage("settings"); setTimeout(() => $("#aiKey").focus(), 300); }
+  });
   $("#mCaps").addEventListener("click", (e) => {
     const b = e.target.closest("button");
     if (!b) return;
-    S().measureCap = Number(b.dataset.cap); M.manual = null; save(); renderMeasure();
+    M.cap = S().measureCap = Number(b.dataset.cap); M.ai = null; M.manual = null; save(); renderMeasure();
   });
   $("#mCap").addEventListener("change", (e) => {
     const v = Math.round(Number(e.target.value));
-    if (v >= 50 && v <= 5000) { S().measureCap = v; M.manual = null; save(); }
+    if (v >= 50 && v <= 5000) { M.cap = S().measureCap = v; M.ai = null; M.manual = null; save(); }
     else if (e.target.value) toast("ความจุต้องอยู่ระหว่าง 50 – 5000 ml");
     renderMeasure();
   });
   $("#mShape").addEventListener("click", (e) => {
     const b = e.target.closest("button");
     if (!b) return;
-    S().measureShape = b.dataset.shape; M.manual = null; save(); renderMeasure();
+    M.shape = S().measureShape = b.dataset.shape; M.ai = null; M.manual = null; save(); renderMeasure();
   });
-  $("#mMinus").addEventListener("click", () => { M.manual = Math.max(0, measuredMl() - 10); renderMeasure(); });
-  $("#mPlus").addEventListener("click", () => { M.manual = Math.min(3000, measuredMl() + 10); renderMeasure(); });
+  $("#mDrinks").addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (b) { M.type = b.dataset.type; renderMeasure(); }
+  });
+  $("#mMinus").addEventListener("click", () => { if (!M.busy) { M.manual = Math.max(0, outputMl() - 10); renderMeasure(); } });
+  $("#mPlus").addEventListener("click", () => { if (!M.busy) { M.manual = Math.min(3000, outputMl() + 10); renderMeasure(); } });
   $("#mSave").addEventListener("click", (e) => {
-    const ml = measuredMl();
+    const ml = outputMl();
+    const type = M.type;
     closeMeasure();
-    addDrink(ml, currentDrink, e);
+    addDrink(ml, type, e);
   });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#measure").hidden) closeMeasure(); });
+
+  // ---------- Gemini API ----------
+  // The key stays in this browser (separate localStorage entry, not part of backups).
+  const AI_KEY = "jibnam:aikey";
+  const GEMINI = "https://generativelanguage.googleapis.com/v1beta";
+  const DEFAULT_MODELS = [
+    { id: "gemini-flash-lite-latest", label: "Flash-Lite (เร็ว โควต้าฟรีเยอะ)" },
+    { id: "gemini-flash-latest", label: "Flash (แม่นกว่า โควต้าฟรีน้อยกว่า)" },
+  ];
+  const aiKey = () => localStorage.getItem(AI_KEY) || "";
+
+  function friendlyAiError(status, msg = "") {
+    if (status === 400 && /api key/i.test(msg)) return "API key ไม่ถูกต้อง ตรวจสอบอีกครั้งในหน้าตั้งค่า";
+    if (status === 401 || status === 403) return "API key ใช้ไม่ได้ หรือยังไม่ได้เปิดสิทธิ์ใช้ Gemini API";
+    if (status === 404) return "ไม่พบโมเดลนี้ ลองกด “ทดสอบการเชื่อมต่อ” เพื่อโหลดรายชื่อโมเดลใหม่";
+    if (status === 429) return "ใช้ครบโควต้าแล้ว ลองรอสักครู่ หรือเปลี่ยนเป็นโมเดล Flash-Lite";
+    if (status >= 500) return "เซิร์ฟเวอร์ Gemini ขัดข้องชั่วคราว ลองใหม่อีกครั้ง";
+    return `เรียก AI ไม่สำเร็จ (${status})`;
+  }
+
+  async function geminiFetch(path, body, timeoutMs = 30000) {
+    if (!navigator.onLine) throw new Error("ไม่มีอินเทอร์เน็ต");
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      const res = await fetch(`${GEMINI}/${path}`, {
+        method: body ? "POST" : "GET",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": aiKey() },
+        body: body ? JSON.stringify(body) : undefined,
+        signal: ctrl.signal,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(friendlyAiError(res.status, data?.error?.message));
+      return data;
+    } catch (err) {
+      if (err.name === "AbortError") throw new Error("AI ตอบช้าเกินไป ลองใหม่อีกครั้ง");
+      if (err instanceof TypeError) throw new Error("เชื่อมต่อ Gemini ไม่ได้ ตรวจสอบอินเทอร์เน็ต");
+      throw err;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  // Downscale to keep uploads small and fast (max 1024 px, JPEG).
+  function imageToJpegBase64(file, max = 1024) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      const url = URL.createObjectURL(file);
+      img.onload = () => {
+        const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+        const c = document.createElement("canvas");
+        c.width = Math.round(img.naturalWidth * scale);
+        c.height = Math.round(img.naturalHeight * scale);
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        resolve(c.toDataURL("image/jpeg", 0.85).split(",")[1]);
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("เปิดรูปนี้ไม่ได้")); };
+      img.src = url;
+    });
+  }
+
+  const AI_SCHEMA = {
+    type: "OBJECT",
+    properties: {
+      is_container: { type: "BOOLEAN" },
+      container: { type: "STRING", description: "ชื่อภาชนะภาษาไทยสั้นๆ เช่น ขวดน้ำ 600 ml, แก้วใส" },
+      capacity_ml: { type: "NUMBER", description: "ความจุเมื่อเต็ม (ml)" },
+      water_ml: { type: "NUMBER", description: "ปริมาณของเหลวที่อยู่ในภาชนะตอนนี้ (ml)" },
+      drink_type: { type: "STRING", enum: ["water", "tea", "coffee", "milk", "juice", "soda", "other"] },
+      shape: { type: "STRING", enum: ["straight", "flared"] },
+      top_y: { type: "NUMBER", description: "ระดับเต็มภาชนะ เป็น % ของความสูงรูปจากขอบบน" },
+      water_y: { type: "NUMBER", description: "ผิวน้ำ เป็น % ของความสูงรูปจากขอบบน" },
+      bottom_y: { type: "NUMBER", description: "ก้นด้านในของภาชนะ เป็น % ของความสูงรูปจากขอบบน" },
+      confidence: { type: "STRING", enum: ["high", "medium", "low"] },
+      note: { type: "STRING", description: "หมายเหตุสั้นๆ ภาษาไทย เช่น อ่านจากฉลาก" },
+    },
+    required: ["is_container", "container", "capacity_ml", "water_ml", "drink_type", "shape", "top_y", "water_y", "bottom_y", "confidence", "note"],
+  };
+
+  async function analyzeWithAi(file, sameContainer) {
+    const data = await imageToJpegBase64(file);
+    const prompt = [
+      "You estimate how much liquid is in a cup, glass or bottle from a photo, for a hydration tracking app.",
+      "Steps: identify the container; estimate its full capacity in ml (read the label or printed volume if visible,",
+      "otherwise use typical sizes, e.g. Thai drinking water bottles are usually 350, 600, 750 or 1500 ml);",
+      "find the inner bottom, the brim/full level, and the liquid surface; estimate the liquid volume, accounting for the container shape.",
+      "Report the vertical positions as percentages of the full image height measured from the top edge (0 = top, 100 = bottom).",
+      "If the container is empty, water_ml is 0. If there is no container, set is_container false and use 0 for numbers.",
+      sameContainer ? `This is the same container as the previous photo, whose capacity is ${sameContainer.cap} ml. Use that capacity.` : "",
+      "Write container and note in Thai.",
+    ].join(" ");
+    const res = await geminiFetch(`models/${encodeURIComponent(S().aiModel)}:generateContent`, {
+      contents: [{ role: "user", parts: [{ inline_data: { mime_type: "image/jpeg", data } }, { text: prompt }] }],
+      generationConfig: { responseMimeType: "application/json", responseSchema: AI_SCHEMA, temperature: 0.2 },
+    });
+    const text = (res.candidates?.[0]?.content?.parts || []).filter((p) => !p.thought && p.text).map((p) => p.text).join("");
+    if (!text) throw new Error(res.promptFeedback?.blockReason ? "AI ปฏิเสธการวิเคราะห์รูปนี้" : "AI ไม่ได้ส่งคำตอบกลับมา");
+    try { return JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, "")); }
+    catch { throw new Error("อ่านคำตอบจาก AI ไม่ได้ ลองใหม่อีกครั้ง"); }
+  }
+
+  function renderAiSettings(models) {
+    const list = models || S().aiModels || DEFAULT_MODELS;
+    if (!list.some((m) => m.id === S().aiModel)) list.unshift({ id: S().aiModel, label: S().aiModel });
+    $("#aiModel").innerHTML = list.map((m) =>
+      `<option value="${escapeHtml(m.id)}" ${m.id === S().aiModel ? "selected" : ""}>${escapeHtml(m.label)}</option>`).join("");
+    const k = aiKey();
+    $("#aiKey").value = k;
+    if (!$("#aiStatus").dataset.locked) $("#aiStatus").textContent = k ? "✅ บันทึก key แล้ว" : "ยังไม่ได้ใส่ key (ใช้การลากเส้นวัดแทน)";
+  }
+
+  $("#aiKey").addEventListener("change", (e) => {
+    const k = e.target.value.trim();
+    if (k) localStorage.setItem(AI_KEY, k); else localStorage.removeItem(AI_KEY);
+    delete $("#aiStatus").dataset.locked;
+    renderAiSettings();
+    if (k) $("#aiTest").click(); // check the key and load the current model list right away
+  });
+  $("#aiModel").addEventListener("change", (e) => { S().aiModel = e.target.value; save(); });
+  $("#aiClear").addEventListener("click", () => {
+    localStorage.removeItem(AI_KEY);
+    delete $("#aiStatus").dataset.locked;
+    renderAiSettings();
+    toast("ลบ API key แล้ว");
+  });
+  $("#aiTest").addEventListener("click", async () => {
+    const k = $("#aiKey").value.trim();
+    if (!k) { toast("ใส่ API key ก่อน"); return; }
+    localStorage.setItem(AI_KEY, k);
+    const status = $("#aiStatus");
+    status.dataset.locked = "1";
+    status.textContent = "⏳ กำลังเชื่อมต่อ…";
+    try {
+      const res = await geminiFetch("models?pageSize=1000", null, 15000);
+      const skip = /tts|image|audio|live|embed|native|robotics|computer|veo|imagen|gemma/i;
+      const found = (res.models || [])
+        .filter((m) => (m.supportedGenerationMethods || []).includes("generateContent"))
+        .map((m) => ({ id: m.name.replace(/^models\//, ""), label: m.displayName || m.name }))
+        .filter((m) => /flash/i.test(m.id) && !skip.test(m.id));
+      const models = [...DEFAULT_MODELS.filter((d) => found.some((f) => f.id === d.id) || !found.length),
+        ...found.filter((f) => !DEFAULT_MODELS.some((d) => d.id === f.id))];
+      S().aiModels = models.length ? models : DEFAULT_MODELS;
+      if (!S().aiModels.some((m) => m.id === S().aiModel)) S().aiModel = S().aiModels[0].id;
+      save();
+      status.textContent = `✅ เชื่อมต่อสำเร็จ พบ ${found.length} โมเดลที่ใช้ได้`;
+      renderAiSettings();
+    } catch (err) {
+      status.textContent = `❌ ${err.message}`;
+    }
+  });
 
   // install
   let deferredPrompt;

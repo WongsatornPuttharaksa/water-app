@@ -1,5 +1,5 @@
 /* Service worker: offline cache + notification actions */
-const CACHE = "jibnam-v2";
+const CACHE = "jibnam-v3";
 const ASSETS = ["./", "index.html", "style.css", "app.js", "manifest.json", "icons/icon.svg", "icons/icon-192.png", "icons/icon-512.png"];
 
 self.addEventListener("install", (e) => {

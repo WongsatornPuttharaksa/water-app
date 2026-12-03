@@ -404,3 +404,36 @@ input:focus, select:focus { border-color: var(--primary); }
 :root[data-theme="dark"] .m-result b { color: #7dd3fc; }
 .m-result small { display: block; color: var(--muted); font-size: .78rem; }
 .m-step { width: 44px; height: 44px; border-radius: 50%; background: var(--card); font-size: 1.4rem; box-shadow: var(--shadow); }
+
+/* ---------- AI result + pace ---------- */
+.ai-box, .before-box {
+  padding: 12px 14px; border-radius: 16px; font-size: .9rem; line-height: 1.5;
+  background: rgba(14,165,233,.1); border: 1.5px solid rgba(14,165,233,.25);
+}
+.ai-box small { display: block; color: var(--muted); font-size: .8rem; margin-top: 2px; }
+.ai-box.ok { background: rgba(16,185,129,.1); border-color: rgba(16,185,129,.35); }
+.ai-box.warn { background: rgba(245,158,11,.12); border-color: rgba(245,158,11,.4); }
+.ai-box.loading { display: flex; align-items: center; gap: 10px; }
+.ai-box .link { font-size: inherit; text-decoration: underline; }
+.conf { display: inline-block; margin-left: 6px; padding: 0 8px; border-radius: 999px; font-size: .72rem; background: rgba(148,163,184,.2); }
+.conf.high { background: rgba(16,185,129,.2); color: #047857; }
+.conf.medium { background: rgba(14,165,233,.18); color: var(--primary-d); }
+.conf.low { background: rgba(245,158,11,.22); color: #b45309; }
+.before-box { text-align: center; }
+.spinner {
+  width: 18px; height: 18px; flex: 0 0 auto; border-radius: 50%;
+  border: 3px solid rgba(14,165,233,.25); border-top-color: var(--primary);
+  animation: spin .8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.m-result small:first-child { margin-bottom: -4px; }
+.m-after { text-align: center; font-size: .9rem; }
+.m-after[hidden] { display: none; }
+.btn:disabled { opacity: .5; }
+
+.pace { margin: -2px 0 10px; font-size: .82rem; }
+.pace.ok { color: #059669; }
+.pace.behind { color: #d97706; }
+.pace[hidden] { display: none; }
+.m-sub { margin: 4px 0 -4px !important; padding-top: 12px; border-top: 1px dashed rgba(14,165,233,.25); font-weight: 600; color: var(--text) !important; font-size: .95rem !important; }
+.m-wrap .m-stage img { max-height: 38vh; }

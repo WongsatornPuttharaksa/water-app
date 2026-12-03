@@ -61,6 +61,7 @@
           </div>
         </div>
         <p class="mood-msg" id="moodMsg">เริ่มวันใหม่ด้วยน้ำสักแก้วกันเถอะ</p>
+        <p class="pace" id="pace" hidden></p>
 
         <div class="next-reminder" id="nextReminder">
           <span class="bell">🔔</span>
@@ -191,6 +192,24 @@
       </div>
 
       <div class="card form">
+        <h2>🤖 AI วิเคราะห์รูป</h2>
+        <p class="note">ใส่ Gemini API key เพื่อให้ AI ดูรูปแก้ว/ขวด แล้วบอกปริมาณน้ำให้เอง ไม่ต้องลากเส้น ขอ key ฟรีได้ที่
+          <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a></p>
+        <label>Gemini API key
+          <input type="password" id="aiKey" autocomplete="off" spellcheck="false" placeholder="วาง API key ที่นี่" />
+        </label>
+        <label>โมเดล
+          <select id="aiModel"></select>
+        </label>
+        <div class="btn-row">
+          <button class="btn ghost" id="aiTest">🔌 ทดสอบการเชื่อมต่อ</button>
+          <button class="btn ghost" id="aiClear">🗑️ ลบ key</button>
+        </div>
+        <p class="note" id="aiStatus"></p>
+        <p class="note">🔒 key เก็บไว้ในเครื่องนี้เท่านั้น และไม่รวมอยู่ในไฟล์สำรองข้อมูล รูปที่ถ่ายจะถูกส่งให้ Google Gemini วิเคราะห์ ถ้าใช้แบบฟรี Google อาจนำข้อมูลไปใช้ปรับปรุงบริการ</p>
+      </div>
+
+      <div class="card form">
         <h2>ขนาดแก้ว (ml)</h2>
         <div class="cup-edit" id="cupEdit"></div>
       </div>
@@ -243,7 +262,9 @@
         <h2>วัดปริมาณน้ำจากรูป</h2>
         <button class="icon-btn" id="mClose" aria-label="ปิด">✕</button>
       </div>
-      <p class="m-help">ลากเส้นให้ตรงกับ <b>ขีดเต็ม</b>, <b class="c-water">ระดับน้ำ</b> และ <b>ก้นภาชนะ</b></p>
+      <div class="ai-box" id="aiBox" hidden></div>
+      <div class="before-box" id="beforeBox" hidden></div>
+      <p class="m-help" id="mHelp">ลากเส้นให้ตรงกับ <b>ขีดเต็ม</b>, <b class="c-water">ระดับน้ำ</b> และ <b>ก้นภาชนะ</b></p>
       <div class="m-wrap">
         <div class="m-stage" id="mStage">
           <img id="mImg" alt="รูปภาชนะ" draggable="false" />
@@ -253,6 +274,16 @@
           <div class="m-line" data-line="bottom"><span>ก้นภาชนะ</span></div>
         </div>
       </div>
+      <div class="m-result">
+        <button class="m-step" id="mMinus" aria-label="ลด 10 ml">−</button>
+        <div><small id="mLabel">ปริมาณในภาชนะ</small><b id="mMl">0</b> ml<small id="mPct">0% ของภาชนะ</small></div>
+        <button class="m-step" id="mPlus" aria-label="เพิ่ม 10 ml">+</button>
+      </div>
+      <button class="btn primary" id="mSave">บันทึกการดื่ม</button>
+      <label class="btn ghost file-btn m-after" id="mAfterBtn">🥤 ดื่มไม่หมด? ถ่ายรูปส่วนที่เหลือ
+        <input type="file" id="photoAfter" accept="image/*" hidden />
+      </label>
+      <p class="m-sub">ปรับรายละเอียด</p>
       <div class="m-section">
         <span class="m-title">ความจุเมื่อเต็มขีด (ml)</span>
         <div class="chips" id="mCaps"></div>
@@ -265,13 +296,11 @@
           <button data-shape="flared">ปากบาน</button>
         </div>
       </div>
-      <div class="m-result">
-        <button class="m-step" id="mMinus" aria-label="ลด 10 ml">−</button>
-        <div><b id="mMl">0</b> ml<small id="mPct">0% ของภาชนะ</small></div>
-        <button class="m-step" id="mPlus" aria-label="เพิ่ม 10 ml">+</button>
+      <div class="m-section">
+        <span class="m-title">เครื่องดื่ม</span>
+        <div class="chips" id="mDrinks"></div>
       </div>
-      <button class="btn primary" id="mSave">บันทึกการดื่ม</button>
-      <p class="note">💡 ถ่ายจากด้านข้างให้กล้องอยู่ระดับเดียวกับน้ำ จะวัดได้แม่นขึ้น รูปไม่ถูกบันทึกหรือส่งออกจากเครื่อง</p>
+      <p class="note">💡 ถ่ายจากด้านข้างให้กล้องอยู่ระดับเดียวกับน้ำ จะวัดได้แม่นขึ้น รูปไม่ถูกบันทึกในแอพ ถ้าเปิดใช้ AI รูปจะถูกส่งให้ Google Gemini วิเคราะห์เท่านั้น</p>
     </div>
   </div>
 
