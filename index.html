@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0ea5e9" />
+  <meta name="description" content="แอพเตือนดื่มน้ำ ติดตามปริมาณน้ำที่ดื่มในแต่ละวัน" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="จิบน้ำ" />
+  <title>จิบน้ำ – เตือนดื่มน้ำ</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="icons/icon-192.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="bg-bubbles" aria-hidden="true">
+    <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+  </div>
+
+  <main class="app">
+    <!-- ========== หน้า วันนี้ ========== -->
+    <section class="page active" id="page-today">
+      <header class="top">
+        <div>
+          <p class="greet" id="greet">สวัสดี</p>
+          <h1 class="date" id="todayDate">วันนี้</h1>
+        </div>
+        <div class="streak" id="streakChip" title="จำนวนวันติดต่อกันที่ดื่มครบเป้า">
+          🔥 <b id="streakNum">0</b> วัน
+        </div>
+      </header>
+
+      <div class="hero card">
+        <div class="orb" id="orb">
+          <svg class="wave" viewBox="0 0 200 200" preserveAspectRatio="none" aria-hidden="true">
+            <defs>
+              <clipPath id="orbClip"><circle cx="100" cy="100" r="100" /></clipPath>
+              <linearGradient id="waterGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#7dd3fc" />
+                <stop offset="100%" stop-color="#0284c7" />
+              </linearGradient>
+            </defs>
+            <g clip-path="url(#orbClip)">
+              <g id="waterGroup" style="transform: translateY(200px)">
+                <path class="wave-back" d="M0 10 Q 25 0 50 10 T 100 10 T 150 10 T 200 10 T 250 10 T 300 10 T 350 10 T 400 10 V 400 H 0 Z" fill="#38bdf8" opacity="0.5" />
+                <path class="wave-front" d="M0 10 Q 25 20 50 10 T 100 10 T 150 10 T 200 10 T 250 10 T 300 10 T 350 10 T 400 10 V 400 H 0 Z" fill="url(#waterGrad)" />
+              </g>
+            </g>
+          </svg>
+          <div class="orb-text">
+            <div class="mood" id="mood">😴</div>
+            <div class="amount"><span id="drunk">0</span><small> ml</small></div>
+            <div class="goal-text">จากเป้า <span id="goalText">2,000</span> ml</div>
+            <div class="percent" id="percent">0%</div>
+          </div>
+        </div>
+        <p class="mood-msg" id="moodMsg">เริ่มวันใหม่ด้วยน้ำสักแก้วกันเถอะ</p>
+
+        <div class="next-reminder" id="nextReminder">
+          <span class="bell">🔔</span>
+          <span id="nextReminderText">ยังไม่ได้เปิดการแจ้งเตือน</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>เครื่องดื่ม</h2>
+          <span class="hint" id="drinkHint">น้ำเปล่า นับ 100%</span>
+        </div>
+        <div class="drink-types" id="drinkTypes"></div>
+        <div class="cups" id="cups"></div>
+        <div class="custom-row">
+          <input type="number" id="customMl" inputmode="numeric" min="10" max="3000" placeholder="ปริมาณอื่น (ml)" />
+          <button class="btn primary" id="addCustom">เพิ่ม</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>วันนี้เป็นยังไงบ้าง?</h2>
+          <span class="hint">เพิ่มเป้าอัตโนมัติ</span>
+        </div>
+        <div class="boosts">
+          <button class="boost" data-boost="exercise"><span>🏃</span>ออกกำลังกาย<small>+500 ml</small></button>
+          <button class="boost" data-boost="hot"><span>☀️</span>อากาศร้อน<small>+300 ml</small></button>
+          <button class="boost" data-boost="sick"><span>🤒</span>ไม่สบาย<small>+300 ml</small></button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>บันทึกวันนี้</h2>
+          <button class="link" id="undoBtn">↩︎ ย้อนกลับ</button>
+        </div>
+        <ul class="log-list" id="logList"></ul>
+      </div>
+    </section>
+
+    <!-- ========== หน้า สถิติ ========== -->
+    <section class="page" id="page-stats">
+      <header class="top"><h1 class="date">สถิติของฉัน</h1></header>
+
+      <div class="stat-grid">
+        <div class="stat card"><span class="stat-icon">💧</span><b id="statAvg">0</b><small>เฉลี่ย ml/วัน (7 วัน)</small></div>
+        <div class="stat card"><span class="stat-icon">🎯</span><b id="statHit">0/7</b><small>วันที่ถึงเป้า</small></div>
+        <div class="stat card"><span class="stat-icon">🔥</span><b id="statBest">0</b><small>สถิติต่อเนื่องสูงสุด</small></div>
+        <div class="stat card"><span class="stat-icon">🌊</span><b id="statTotal">0</b><small>ลิตรทั้งหมด</small></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>7 วันล่าสุด</h2></div>
+        <div class="chart" id="chart"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>ช่วงเวลาที่ดื่ม (วันนี้)</h2></div>
+        <div class="hours" id="hours"></div>
+        <div class="hours-label"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>เหรียญรางวัล</h2><span class="hint" id="badgeCount">0/0</span></div>
+        <div class="badges" id="badges"></div>
+      </div>
+    </section>
+
+    <!-- ========== หน้า ตั้งค่า ========== -->
+    <section class="page" id="page-settings">
+      <header class="top"><h1 class="date">ตั้งค่า</h1></header>
+
+      <div class="card form">
+        <h2>ข้อมูลส่วนตัว</h2>
+        <label>ชื่อเล่น
+          <input type="text" id="setName" maxlength="20" placeholder="เช่น ต้นน้ำ" />
+        </label>
+        <label>น้ำหนัก (kg)
+          <input type="number" id="setWeight" inputmode="decimal" min="20" max="250" />
+        </label>
+        <label class="switch-row">
+          <span>คำนวณเป้าจากน้ำหนัก<small>น้ำหนัก × 33 ml</small></span>
+          <input type="checkbox" id="setAutoGoal" class="switch" />
+        </label>
+        <label>เป้าหมายต่อวัน (ml)
+          <input type="number" id="setGoal" inputmode="numeric" min="500" max="6000" step="50" />
+        </label>
+      </div>
+
+      <div class="card form">
+        <h2>การแจ้งเตือน</h2>
+        <label class="switch-row">
+          <span>เปิดการแจ้งเตือน<small id="notifyStatus">ต้องอนุญาตการแจ้งเตือนในเบราว์เซอร์</small></span>
+          <input type="checkbox" id="setNotify" class="switch" />
+        </label>
+        <label>เตือนทุก ๆ
+          <select id="setInterval">
+            <option value="30">30 นาที</option>
+            <option value="45">45 นาที</option>
+            <option value="60">1 ชั่วโมง</option>
+            <option value="90">1 ชั่วโมงครึ่ง</option>
+            <option value="120">2 ชั่วโมง</option>
+          </select>
+        </label>
+        <div class="two-col">
+          <label>ตื่นนอน<input type="time" id="setWake" /></label>
+          <label>เข้านอน<input type="time" id="setSleep" /></label>
+        </div>
+        <label class="switch-row">
+          <span>เสียงเตือน</span>
+          <input type="checkbox" id="setSound" class="switch" />
+        </label>
+        <label class="switch-row">
+          <span>สั่นเมื่อเตือน<small>Android เท่านั้น</small></span>
+          <input type="checkbox" id="setVibrate" class="switch" />
+        </label>
+        <div class="btn-row">
+          <button class="btn ghost" id="testNotify">🔔 ทดสอบเตือน</button>
+          <button class="btn ghost" id="exportIcs">📅 ส่งออกไปปฏิทิน</button>
+        </div>
+        <p class="note">💡 เบราว์เซอร์บนมือถือมักหยุดแอพเมื่อปิดหน้าจอ ถ้าอยากให้เตือนแน่นอนแม้ปิดแอพ ให้กด “ส่งออกไปปฏิทิน” แล้วเปิดไฟล์ด้วยแอพปฏิทินของเครื่อง</p>
+      </div>
+
+      <div class="card form">
+        <h2>ขนาดแก้ว (ml)</h2>
+        <div class="cup-edit" id="cupEdit"></div>
+      </div>
+
+      <div class="card form">
+        <h2>หน้าตา</h2>
+        <div class="segmented" id="themeSeg">
+          <button data-theme="auto">อัตโนมัติ</button>
+          <button data-theme="light">สว่าง</button>
+          <button data-theme="dark">มืด</button>
+        </div>
+      </div>
+
+      <div class="card form">
+        <h2>ข้อมูล</h2>
+        <div class="btn-row">
+          <button class="btn ghost" id="exportData">⬇️ สำรองข้อมูล</button>
+          <label class="btn ghost file-btn">⬆️ นำเข้า<input type="file" id="importData" accept="application/json" hidden /></label>
+        </div>
+        <button class="btn danger" id="resetData">ลบข้อมูลทั้งหมด</button>
+        <button class="btn primary install" id="installBtn" hidden>📲 ติดตั้งแอพลงเครื่อง</button>
+      </div>
+      <p class="footer">จิบน้ำ v1.0 · ข้อมูลเก็บในเครื่องของคุณเท่านั้น</p>
+    </section>
+  </main>
+
+  <nav class="tabbar">
+    <button class="tab active" data-page="today"><span>💧</span>วันนี้</button>
+    <button class="tab" data-page="stats"><span>📊</span>สถิติ</button>
+    <button class="tab" data-page="settings"><span>⚙️</span>ตั้งค่า</button>
+  </nav>
+
+  <!-- onboarding -->
+  <div class="modal" id="onboard" hidden>
+    <div class="modal-box">
+      <div class="big-drop">💧</div>
+      <h2>ยินดีต้อนรับสู่ “จิบน้ำ”</h2>
+      <p>บอกน้ำหนักของคุณ เราจะคำนวณปริมาณน้ำที่ควรดื่มต่อวันให้</p>
+      <input type="text" id="obName" placeholder="ชื่อเล่น (ไม่บังคับ)" maxlength="20" />
+      <input type="number" id="obWeight" inputmode="decimal" placeholder="น้ำหนัก (kg)" min="20" max="250" />
+      <p class="ob-goal" id="obGoal">เป้าหมาย: 2,000 ml/วัน</p>
+      <button class="btn primary" id="obStart">เริ่มเลย</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <div class="confetti" id="confetti" aria-hidden="true"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
