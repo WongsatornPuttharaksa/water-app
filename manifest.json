@@ -1,0 +1,17 @@
+{
+  "name": "จิบน้ำ – เตือนดื่มน้ำ",
+  "short_name": "จิบน้ำ",
+  "description": "แอพเตือนดื่มน้ำ ติดตามปริมาณน้ำที่ดื่มในแต่ละวัน",
+  "lang": "th",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#e0f2fe",
+  "theme_color": "#0ea5e9",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}
