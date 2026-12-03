@@ -268,11 +268,14 @@ input:focus, select:focus { border-color: var(--primary); }
 .form label { display: flex; flex-direction: column; gap: 6px; font-size: .9rem; color: var(--muted); }
 .form .switch-row { flex-direction: row; justify-content: space-between; align-items: center; color: var(--text); font-size: 1rem; }
 .switch-row small { display: block; color: var(--muted); font-size: .78rem; }
-.two-col { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
-.two-col label { min-width: 0; }
-/* time inputs have a wide intrinsic size (AM/PM + clock icon); let them shrink to the column */
-input[type="time"] { min-width: 0; max-width: 100%; padding: 12px 10px; -webkit-appearance: none; appearance: none; }
-input[type="time"]::-webkit-date-and-time-value { text-align: left; }
+/* wake/sleep: one full-width row each, label left and time picker right */
+.form .time-row { flex-direction: row; justify-content: space-between; align-items: center; gap: 12px; color: var(--text); font-size: 1rem; }
+.time-row small { display: block; color: var(--muted); font-size: .78rem; }
+.time-row input[type="time"] {
+  width: auto; flex: 0 0 auto; min-width: 140px; padding: 10px 12px;
+  text-align: center; font-weight: 500; -webkit-appearance: none; appearance: none;
+}
+.time-row input[type="time"]::-webkit-date-and-time-value { text-align: center; }
 
 .switch {
   appearance: none; -webkit-appearance: none; width: 50px; height: 30px; flex: 0 0 auto;

@@ -166,10 +166,8 @@
             <option value="120">2 ชั่วโมง</option>
           </select>
         </label>
-        <div class="two-col">
-          <label>ตื่นนอน<input type="time" id="setWake" /></label>
-          <label>เข้านอน<input type="time" id="setSleep" /></label>
-        </div>
+        <label class="time-row"><span>🌅 ตื่นนอน<small>เริ่มเตือนตั้งแต่เวลานี้</small></span><input type="time" id="setWake" /></label>
+        <label class="time-row"><span>🌙 เข้านอน<small>หยุดเตือนหลังเวลานี้</small></span><input type="time" id="setSleep" /></label>
         <label class="switch-row">
           <span>เสียงเตือน</span>
           <input type="checkbox" id="setSound" class="switch" />
