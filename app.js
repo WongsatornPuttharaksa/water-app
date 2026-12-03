@@ -27,7 +27,9 @@
     name: "", weight: 60, autoGoal: true, goal: 2000,
     notify: false, interval: 60, wake: "07:00", sleep: "22:00",
     sound: true, vibrate: true, theme: "auto", cups: [150, 250, 350, 500],
+    measureCap: 600, measureShape: "straight",
   };
+  const CAP_PRESETS = [250, 350, 500, 600, 750, 1000, 1500];
 
   // ---------- storage ----------
   const KEY = "jibnam:v1";
@@ -555,6 +557,109 @@
     applyTheme(); renderSettings(); renderAll();
     toast("ลบข้อมูลแล้ว");
   });
+
+  // ---------- measure water from a photo ----------
+  // Line positions are % of the image height. Volume = capacity × filled fraction.
+  const M = { top: 15, water: 50, bottom: 88, manual: null, url: null, drag: null };
+  const MIN_GAP = 3;
+
+  // Fraction of full volume at relative height h (0 = bottom, 1 = full line).
+  // "flared" models a cup whose rim is 1.35× wider than its base (cone frustum).
+  function fillFraction(h, shape) {
+    h = Math.min(1, Math.max(0, h));
+    if (shape !== "flared") return h;
+    const r0 = 1, r1 = 1.35, r = r0 + (r1 - r0) * h;
+    return (h * (r0 * r0 + r0 * r + r * r)) / (r0 * r0 + r0 * r1 + r1 * r1);
+  }
+  const measuredFraction = () => fillFraction((M.bottom - M.water) / (M.bottom - M.top), S().measureShape);
+  const measuredMl = () => (M.manual ?? Math.round((S().measureCap * measuredFraction()) / 5) * 5);
+
+  function renderMeasure() {
+    $$("#mStage .m-line").forEach((el) => { el.style.top = `${M[el.dataset.line]}%`; });
+    $("#mFill").style.top = `${M.water}%`;
+    $("#mFill").style.height = `${M.bottom - M.water}%`;
+    $("#mCaps").innerHTML = CAP_PRESETS.map((c) =>
+      `<button data-cap="${c}" class="${c === S().measureCap ? "active" : ""}">${fmt(c)}</button>`).join("");
+    $("#mCap").value = CAP_PRESETS.includes(S().measureCap) ? "" : S().measureCap;
+    $$("#mShape button").forEach((b) => b.classList.toggle("active", b.dataset.shape === S().measureShape));
+    const ml = measuredMl();
+    $("#mMl").textContent = fmt(ml);
+    $("#mPct").textContent = M.manual != null ? "ปรับเองแล้ว" : `${Math.round(measuredFraction() * 100)}% ของภาชนะ`;
+    $("#mSave").disabled = ml < 10;
+  }
+
+  function openMeasure(file) {
+    if (!file || !file.type.startsWith("image/")) { toast("กรุณาเลือกไฟล์รูปภาพ"); return; }
+    if (M.url) URL.revokeObjectURL(M.url);
+    M.url = URL.createObjectURL(file);
+    Object.assign(M, { top: 15, water: 50, bottom: 88, manual: null });
+    $("#mImg").src = M.url;
+    $("#measure").hidden = false;
+    document.body.style.overflow = "hidden";
+    renderMeasure();
+  }
+  function closeMeasure() {
+    $("#measure").hidden = true;
+    document.body.style.overflow = "";
+    $("#mImg").removeAttribute("src");
+    if (M.url) { URL.revokeObjectURL(M.url); M.url = null; }
+  }
+
+  const stageY = (e) => {
+    const r = $("#mStage").getBoundingClientRect();
+    return Math.min(100, Math.max(0, ((e.clientY - r.top) / r.height) * 100));
+  };
+  function moveLine(line, y) {
+    if (line === "top") M.top = Math.min(y, M.bottom - MIN_GAP);
+    if (line === "bottom") M.bottom = Math.max(y, M.top + MIN_GAP);
+    M.water = Math.min(Math.max(line === "water" ? y : M.water, M.top), M.bottom);
+    M.manual = null;
+    renderMeasure();
+  }
+  $("#mStage").addEventListener("pointerdown", (e) => {
+    const y = stageY(e);
+    // grab the closest line to where the finger touched
+    M.drag = ["top", "water", "bottom"].reduce((a, b) => (Math.abs(M[b] - y) < Math.abs(M[a] - y) ? b : a));
+    $(`.m-line[data-line="${M.drag}"]`).classList.add("active");
+    $("#mStage").setPointerCapture(e.pointerId);
+    moveLine(M.drag, y);
+    e.preventDefault();
+  });
+  $("#mStage").addEventListener("pointermove", (e) => { if (M.drag) moveLine(M.drag, stageY(e)); });
+  const endDrag = () => { if (M.drag) $(`.m-line[data-line="${M.drag}"]`).classList.remove("active"); M.drag = null; };
+  $("#mStage").addEventListener("pointerup", endDrag);
+  $("#mStage").addEventListener("pointercancel", endDrag);
+
+  ["#photoCam", "#photoPick"].forEach((sel) => $(sel).addEventListener("change", (e) => {
+    openMeasure(e.target.files[0]);
+    e.target.value = "";
+  }));
+  $("#mClose").addEventListener("click", closeMeasure);
+  $("#measure").addEventListener("click", (e) => { if (e.target.id === "measure") closeMeasure(); });
+  $("#mCaps").addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    S().measureCap = Number(b.dataset.cap); M.manual = null; save(); renderMeasure();
+  });
+  $("#mCap").addEventListener("change", (e) => {
+    const v = Math.round(Number(e.target.value));
+    if (v >= 50 && v <= 5000) { S().measureCap = v; M.manual = null; save(); }
+    else if (e.target.value) toast("ความจุต้องอยู่ระหว่าง 50 – 5000 ml");
+    renderMeasure();
+  });
+  $("#mShape").addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    S().measureShape = b.dataset.shape; M.manual = null; save(); renderMeasure();
+  });
+  $("#mMinus").addEventListener("click", () => { M.manual = Math.max(0, measuredMl() - 10); renderMeasure(); });
+  $("#mPlus").addEventListener("click", () => { M.manual = Math.min(3000, measuredMl() + 10); renderMeasure(); });
+  $("#mSave").addEventListener("click", (e) => {
+    const ml = measuredMl();
+    closeMeasure();
+    addDrink(ml, currentDrink, e);
+  });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#measure").hidden) closeMeasure(); });
 
   // install
   let deferredPrompt;

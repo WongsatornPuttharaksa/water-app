@@ -79,6 +79,13 @@
           <input type="number" id="customMl" inputmode="numeric" min="10" max="3000" placeholder="ปริมาณอื่น (ml)" />
           <button class="btn primary" id="addCustom">เพิ่ม</button>
         </div>
+        <div class="photo-row">
+          <span class="photo-label">วัดจากรูปถ่าย</span>
+          <div class="btn-row">
+            <label class="btn ghost file-btn">📷 ถ่ายรูป<input type="file" id="photoCam" accept="image/*" capture="environment" hidden /></label>
+            <label class="btn ghost file-btn">🖼️ เลือกรูป<input type="file" id="photoPick" accept="image/*" hidden /></label>
+          </div>
+        </div>
       </div>
 
       <div class="card">
@@ -226,6 +233,45 @@
       <input type="number" id="obWeight" inputmode="decimal" placeholder="น้ำหนัก (kg)" min="20" max="250" />
       <p class="ob-goal" id="obGoal">เป้าหมาย: 2,000 ml/วัน</p>
       <button class="btn primary" id="obStart">เริ่มเลย</button>
+    </div>
+  </div>
+
+  <!-- measure water from photo -->
+  <div class="modal" id="measure" hidden>
+    <div class="modal-box measure-box">
+      <div class="measure-head">
+        <h2>วัดปริมาณน้ำจากรูป</h2>
+        <button class="icon-btn" id="mClose" aria-label="ปิด">✕</button>
+      </div>
+      <p class="m-help">ลากเส้นให้ตรงกับ <b>ขีดเต็ม</b>, <b class="c-water">ระดับน้ำ</b> และ <b>ก้นภาชนะ</b></p>
+      <div class="m-wrap">
+        <div class="m-stage" id="mStage">
+          <img id="mImg" alt="รูปภาชนะ" draggable="false" />
+          <div class="m-fill" id="mFill"></div>
+          <div class="m-line" data-line="top"><span>ขีดเต็ม</span></div>
+          <div class="m-line water" data-line="water"><span>ระดับน้ำ</span></div>
+          <div class="m-line" data-line="bottom"><span>ก้นภาชนะ</span></div>
+        </div>
+      </div>
+      <div class="m-section">
+        <span class="m-title">ความจุเมื่อเต็มขีด (ml)</span>
+        <div class="chips" id="mCaps"></div>
+        <input type="number" id="mCap" inputmode="numeric" min="50" max="5000" placeholder="ความจุอื่น (ml)" />
+      </div>
+      <div class="m-section">
+        <span class="m-title">ทรงภาชนะ</span>
+        <div class="segmented" id="mShape">
+          <button data-shape="straight">ทรงตรง (ขวด/แก้วตรง)</button>
+          <button data-shape="flared">ปากบาน</button>
+        </div>
+      </div>
+      <div class="m-result">
+        <button class="m-step" id="mMinus" aria-label="ลด 10 ml">−</button>
+        <div><b id="mMl">0</b> ml<small id="mPct">0% ของภาชนะ</small></div>
+        <button class="m-step" id="mPlus" aria-label="เพิ่ม 10 ml">+</button>
+      </div>
+      <button class="btn primary" id="mSave">บันทึกการดื่ม</button>
+      <p class="note">💡 ถ่ายจากด้านข้างให้กล้องอยู่ระดับเดียวกับน้ำ จะวัดได้แม่นขึ้น รูปไม่ถูกบันทึกหรือส่งออกจากเครื่อง</p>
     </div>
   </div>
 
