@@ -19,12 +19,11 @@ PWA และการแจ้งเตือนต้องเปิดผ่�
 
 ทดลองบนเครื่อง:
 ```bash
-cd water-app
 python3 -m http.server 8080
 # เปิด http://localhost:8080
 ```
 
-ใช้งานบนมือถือ: อัปโหลดโฟลเดอร์ `water-app` ขึ้นโฮสต์ static ที่มี HTTPS เช่น GitHub Pages, Netlify หรือ Vercel แล้วเปิดลิงก์บนมือถือ
+ใช้งานบนมือถือ: เปิด GitHub Pages ที่ Settings > Pages > Deploy from a branch > `main` / `(root)` แล้วเปิด `https://wongsatornputtharaksa.github.io/water-app/` บนมือถือ
 - Android (Chrome): ไปที่ ตั้งค่า > ติดตั้งแอพลงเครื่อง
 - iPhone (Safari): ปุ่มแชร์ > เพิ่มไปยังหน้าจอโฮม (ต้องใช้ iOS 16.4 ขึ้นไปจึงจะได้รับการแจ้งเตือน)
 
